@@ -780,6 +780,42 @@ const priceTable = {
 const times = [];
 for(let m=8*60; m<=24*60; m+=15) times.push(minutesToTime(m));
 
+
+const RESERVATION_GAS_URL = 'https://script.google.com/macros/s/AKfycbwHUnVR4pT-g8Xw5SLBiG6tjQHPHBWfejpQJV8gzlz9VPIndUDCU6y6m0L4v9wC7g3K/exec';
+
+function loadRemoteBookings(){
+  const callbackName = 'loadBookingsCallback_' + Date.now();
+
+  window[callbackName] = function(res){
+    delete window[callbackName];
+
+    if(res && res.result === 'success' && Array.isArray(res.bookings)){
+      const local = Array.isArray(bookings) ? bookings : [];
+      const merged = [...res.bookings];
+
+      local.forEach(b => {
+        if(!merged.some(x => String(x.id) === String(b.id))){
+          merged.push(b);
+        }
+      });
+
+      bookings = merged;
+      saveBookings();
+      renderBoard();
+loadRemoteBookings();
+      console.log('予約台帳読込完了', bookings.length);
+    }
+  };
+
+  const script = document.createElement('script');
+  script.src = RESERVATION_GAS_URL + '?action=list&callback=' + callbackName;
+  script.onerror = function(){
+    console.warn('予約台帳の読み込みに失敗しました');
+    delete window[callbackName];
+  };
+  document.body.appendChild(script);
+}
+
 let bookings = loadBookings();
 let selectedBookingId = null;
 
