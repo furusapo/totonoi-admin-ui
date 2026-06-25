@@ -1279,6 +1279,112 @@ function saveBooking(){
   renderBoard();
 }
 
+
+let customerData = [];
+
+function normalizePhone(v){
+  return String(v || "").replace(/[^0-9]/g,"");
+}
+
+function parseCSV(text){
+  const rows = [];
+  let row = [];
+  let cell = "";
+  let quote = false;
+
+  for(let i=0;i<text.length;i++){
+    const ch = text[i];
+    const next = text[i+1];
+
+    if(ch === '"' && quote && next === '"'){
+      cell += '"';
+      i++;
+    }else if(ch === '"'){
+      quote = !quote;
+    }else if(ch === "," && !quote){
+      row.push(cell);
+      cell = "";
+    }else if((ch === "\n" || ch === "\r") && !quote){
+      if(cell !== "" || row.length){
+        row.push(cell);
+        rows.push(row);
+        row = [];
+        cell = "";
+      }
+      if(ch === "\r" && next === "\n") i++;
+    }else{
+      cell += ch;
+    }
+  }
+
+  if(cell !== "" || row.length){
+    row.push(cell);
+    rows.push(row);
+  }
+
+  if(!rows.length) return [];
+
+  const headers = rows.shift().map(h => h.replace(/^\uFEFF/, "").trim());
+
+  return rows.map(r => {
+    const obj = {};
+    headers.forEach((h,i)=> obj[h] = (r[i] || "").trim());
+    return obj;
+  });
+}
+
+function getValue(obj, keys){
+  for(const key of keys){
+    if(obj[key] !== undefined && obj[key] !== "") return obj[key];
+  }
+  return "";
+}
+
+function convertCustomer(c){
+  if(!c) return null;
+
+  const lastName = getValue(c, ["顧客名（姓）","姓"]);
+  const firstName = getValue(c, ["顧客名（名）","名"]);
+  const name = (lastName + " " + firstName).trim()
+    || getValue(c, ["氏名","お名前","顧客名","名前"])
+    || "登録あり";
+
+  return {
+    name,
+    memberType: getValue(c, ["会員/非会員","会員区分"]) || "未設定",
+    visitCount: getValue(c, ["購入回数(通算)","購入回数","来店回数","利用回数"]) || "0",
+    totalAmount: getValue(c, ["利用金額(通算)","利用金額","累計利用額","購入金額"]) || "0",
+    rank: getValue(c, ["ランク","会員ランク"]) || "未設定",
+    point: getValue(c, ["有効ポイント","ポイント","保有ポイント"]) || "0",
+    memo: getValue(c, ["顧客メモ","メモ","備考"]) || ""
+  };
+}
+
+function findCustomerByPhone(phone){
+  const target = normalizePhone(phone);
+  if(!target) return null;
+
+  const row = customerData.find(c => {
+    const csvPhone = normalizePhone(getValue(c, ["電話番号","電話","携帯番号","TEL","tel","Phone"]));
+    return csvPhone === target;
+  });
+
+  return convertCustomer(row);
+}
+
+fetch("customers.csv?v=" + Date.now())
+  .then(r => {
+    if(!r.ok) throw new Error("customers.csv が読めません: " + r.status);
+    return r.text();
+  })
+  .then(text => {
+    customerData = parseCSV(text);
+    console.log("顧客CSV読込完了", customerData.length);
+  })
+  .catch(err => {
+    console.warn("顧客CSV読込失敗", err);
+  });
+
 function buildDetailHTML(b, customer){
   const clean=getRoom(b.room)?.cleaning||0;
   let customerSection = '';
